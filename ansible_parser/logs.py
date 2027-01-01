@@ -1,8 +1,30 @@
 """Module to handle parsing Ansible log files."""
+import re
 from datetime import datetime
-from typing import List, Optional
+from typing import Iterable, Iterator, List, Optional, Tuple
 
+from ansible_parser._output import normalise_output
 from ansible_parser.play import Play
+
+_LOG_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{1,6})(?: [^|]*)? \| ")
+
+
+def _records(lines: Iterable[str]) -> Iterator[Tuple[str, str]]:
+    """Yield a timestamp and a complete message, including unprefixed lines."""
+    parts: List[str] = []
+    timestamp = ""
+    for line in lines:
+        line = normalise_output(line).rstrip("\n")
+        prefix = _LOG_PREFIX.match(line)
+        if prefix:
+            if parts:
+                yield timestamp, "\n".join(parts)
+            timestamp = prefix.group(1)
+            parts = [line[prefix.end():]]
+        elif parts:
+            parts.append(line)
+    if parts:
+        yield timestamp, "\n".join(parts)
 
 
 class Logs(object):
@@ -32,30 +54,20 @@ class Logs(object):
 
         :param log_file: Full path to the log file
         """
+        sections: List[List[str]] = []
         with open(log_file, 'r') as fh:
-            current_play_data = ''
-            capture = False
-            for line in fh:
-                line_part = line.split(' | ')
-                if line_part[1].startswith('PLAY ['):
-                    date_raw = ' '.join(line_part[0].split(' ')[0:2])
-                    if not self.date_of_interest(date=date_raw):
-                        capture = False
-                        current_play_data = ''
-                        continue
-                    if current_play_data:
-                        self._plays.append(Play(current_play_data))
-                        current_play_data = ''
-                    current_play_data += line_part[1]
-                    capture = True
-                elif capture:
-                    if line_part[1].startswith('TASK [')\
-                            or line_part[1].startswith('PLAY RECAP *')\
-                            or line_part[1].startswith('ERROR!'):
-                        current_play_data += '\n'
-                    current_play_data += line_part[1]
-            if current_play_data:
-                self._plays.append(Play(current_play_data))
+            for timestamp, message in _records(fh):
+                if message.startswith('PLAY ['):
+                    if sections:
+                        self._plays.append(Play._from_log(sections))
+                    sections = [[message]] if self.date_of_interest(timestamp) else []
+                elif sections:
+                    if message.startswith(('TASK [', 'PLAY RECAP *', 'ERROR!')):
+                        sections.append([message])
+                    else:
+                        sections[-1].append(message)
+        if sections:
+            self._plays.append(Play._from_log(sections))
 
     def date_of_interest(self, date: str) -> bool:
         """
