@@ -38,19 +38,30 @@ class Play:
 
         :param play_output: Output of the play.
         """
-        items = play_output.split("\n\n")
-        for item in items:
-            item = item.strip()
-            if item.startswith("PLAY RECAP *"):
-                self._process_play_recap(item)
-                continue
-            if item.startswith("PLAY ["):
-                self._process_play_info(item)
-                continue
-            if item.startswith("TASK ["):
-                tasks: Tasks = Tasks(item)
-                self._plays[self._current_play][tasks.name] = tasks
-                continue
+        for item in play_output.split("\n\n"):
+            self._process_section(item.strip().split("\n"))
+
+    @classmethod
+    def _from_log(cls, sections: List[List[str]]) -> "Play":
+        """Parse log records without splitting their message bodies into sections."""
+        play = cls("")
+        headers = (record.partition("\n")[0] for section in sections for record in section)
+        play._process_warnings("\n".join(headers))
+        for section in sections:
+            play._process_section(section)
+        return play
+
+    def _process_section(self, records: List[str]):
+        """Only the first line of each record has structural meaning."""
+        heading = records[0].partition("\n")[0]
+        if heading.startswith("PLAY RECAP *"):
+            self._process_play_recap("\n".join(record.partition("\n")[0] for record in records if record.strip()))
+        elif heading.startswith("PLAY ["):
+            self._process_play_info(heading)
+        elif heading.startswith("TASK ["):
+            tasks = Tasks(heading)
+            tasks._process_results(records[1:])
+            self._plays[self._current_play][tasks.name] = tasks
 
     def _process_play_info(self, play_output: str):
         """

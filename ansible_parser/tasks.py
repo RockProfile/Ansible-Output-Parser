@@ -36,8 +36,13 @@ class Tasks:
         except KeyError:
             self._name = "Unnamed"
 
+        self._process_results(tasks_split[1:])
+
+    def _process_results(self, records: List[str]):
+        """Parse each result once, keeping any continuation with its message."""
         async_data_items: Dict[str, List[Dict[str, str]]] = {}
-        for task_info in tasks_split[1:]:
+        for record in records:
+            task_info, separator, continuation = record.partition("\n")
             if task_info.lower().startswith("async"):
                 async_data = re.match(
                     (
@@ -76,7 +81,8 @@ class Tasks:
                 "job_id": task_details[0][2] or None,
                 "async_info": async_data_items.get(task_details[0][2]),
             }
-            task["failure_message"] = task_details[0][3] or None
+            message = task_details[0][3]
+            task["failure_message"] = message + separator + continuation if message else None
             if task["status"] not in self._task_list.keys():
                 self._task_list[task["status"]] = []
             self._task_list[task["status"]].append(task)

@@ -39,16 +39,28 @@ def test_coloured_task():
     assert task.results[1]["failure_message"] == "FAILED! => [service] stopped | retry"
 
 
-@pytest.mark.parametrize("continuation", ["", ' => {\n    "msg": "hello | world"\n}'])
+@pytest.mark.parametrize(
+    "continuation",
+    [
+        "",
+        ' => {\n    "msg": "hello | world"\n}',
+        "\ndetails\n  extra information",
+        "\nlabel | PLAY [sample] ***",
+        "\n\nTASK [copied example] ***\nfatal: [example]: quoted text",
+    ],
+)
 def test_coloured_log(tmp_path, continuation):
-    """Ansible prefixes each message, including multi-line ones, only once."""
+    """Only a timestamped record can begin a new section or task result."""
     log = tmp_path / "ansible.log"
     prefix = "2024-04-16 12:00:00,000 p=42 u=test n=ansible | "
+    message = "FAILED! => [service] stopped | retry"
     output = "".join(prefix + line + "\n" for line in PLAY.splitlines() if line)
-    log.write_text(output.replace("ok: [web]", "ok: [web]" + continuation))
-    plays = Logs(str(log)).plays
-    assert len(plays) == 1
-    assert plays[0]._recap["db"]["failed"] == 1
-    failure = plays[0].failures()["Servers"]["Check service"]["fatal"][0]
+    log.write_text(output.replace(message, message + continuation))
+    play, = Logs(str(log)).plays
+    assert list(play.plays()) == ["Servers"]
+    assert list(play.plays()["Servers"]) == ["Check service"]
+    assert [result["host"] for result in play.plays()["Servers"]["Check service"].results] == ["web", "db"]
+    failure, = play.failures()["Servers"]["Check service"]["fatal"]
     assert failure["host"] == "db"
-    assert failure["failure_message"] == "FAILED! => [service] stopped | retry"
+    assert failure["failure_message"] == message + continuation
+    assert play._recap["db"]["failed"] == 1
