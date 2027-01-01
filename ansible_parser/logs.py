@@ -2,6 +2,7 @@
 from datetime import datetime
 from typing import List, Optional
 
+from ansible_parser._output import normalise_output
 from ansible_parser.play import Play
 
 
@@ -36,7 +37,13 @@ class Logs(object):
             current_play_data = ''
             capture = False
             for line in fh:
-                line_part = line.split(' | ')
+                line = normalise_output(line)
+                line_part = line.split(' | ', 1)
+                # Ansible prefixes only the first line of a multi-line message.
+                if len(line_part) == 1 or line[0].isspace():
+                    if capture:
+                        current_play_data += line
+                    continue
                 if line_part[1].startswith('PLAY ['):
                     date_raw = ' '.join(line_part[0].split(' ')[0:2])
                     if not self.date_of_interest(date=date_raw):

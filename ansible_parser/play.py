@@ -2,6 +2,7 @@
 import re
 from typing import Dict, List
 
+from ansible_parser._output import normalise_output
 from ansible_parser.tasks import Tasks
 
 
@@ -19,6 +20,7 @@ class Play:
         """
         self._warnings: List[str] = []
         self._plays: Dict[str, Dict[str, Tasks]] = {}
+        play_output = normalise_output(play_output)
         self._process_warnings(play_output)
         self._process_play(play_output)
 

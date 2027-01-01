@@ -3,6 +3,8 @@ import itertools
 import re
 from typing import Dict, List
 
+from ansible_parser._output import normalise_output
+
 OK_STATUS_LIST = ["changed", "ok", "skipping"]
 
 
@@ -18,7 +20,7 @@ class Tasks:
         :param tasks_info: Task block from Ansible output.
         """
         self._task_list: Dict[str, List[Dict[str, str]]] = {}
-        self._process_tasks(tasks_info)
+        self._process_tasks(normalise_output(tasks_info))
 
     def _process_tasks(self, tasks_info: str):
         """
